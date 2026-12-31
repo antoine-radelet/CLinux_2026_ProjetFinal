@@ -46,7 +46,11 @@ WindowClient::WindowClient(QWidget *parent) : QMainWindow(parent), ui(new Ui::Wi
 
     // Recuperation de l'identifiant de la file de messages
     //fprintf(stderr,"(CLIENT %d) Recuperation de l'id de la file de messages\n",getpid());
-    // TO DO
+    if ((idQ = msgget(CLE,0)) == -1)
+    {
+      perror("(CLIENT) Erreur de msgget");
+      exit(1);
+    }
 
     // Recuperation de l'identifiant de la mémoire partagée
     //fprintf(stderr,"(CLIENT %d) Recuperation de l'id de la mémoire partagée\n",getpid());
@@ -56,10 +60,19 @@ WindowClient::WindowClient(QWidget *parent) : QMainWindow(parent), ui(new Ui::Wi
     // TO DO
 
     // Armement des signaux
-    // TO DO
+    struct sigaction A;
+    A.sa_handler = handlerSIGUSR1;
+    sigemptyset(&A.sa_mask);
+    A.sa_flags = 0;
+    if (sigaction(SIGUSR1,&A,NULL) == -1)
+    {
+      perror("(CLIENT) Erreur de sigaction");
+      exit(1);
+    }
+
 
     // Envoi d'une requete de connexion au serveur
-    // TO DO
+    envoieRequete(CONNECT);
 
     // Exemples à supprimer
     setPublicite("Promotions sur les concombres !!!");
@@ -70,6 +83,17 @@ WindowClient::WindowClient(QWidget *parent) : QMainWindow(parent), ui(new Ui::Wi
 WindowClient::~WindowClient()
 {
     delete ui;
+}
+
+void envoieRequete(int requete)
+{
+    MESSAGE m;
+    m.type = 1;
+    m.expediteur = getpid();
+    m.requete = requete;
+
+    if (msgsnd(idQ,&m,sizeof(MESSAGE)-sizeof(long),0) == -1)
+      perror("(CLIENT) Erreur de msgsnd");
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -309,14 +333,9 @@ void WindowClient::dialogueErreur(const char* titre,const char* message)
 /////////////////////////////////////////////////////////////////////////////////////////////////////////////
 void WindowClient::closeEvent(QCloseEvent *event)
 {
-  // TO DO (étape 1)
-  // Envoi d'une requete DECONNECT au serveur
-
-  // envoi d'un logout si logged
-
-  // Envoi d'une requete de deconnexion au serveur
-
-  exit(0);
+    if (logged) envoieRequete(LOGOUT);
+    envoieRequete(DECONNECT);
+    exit(0);
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -324,8 +343,24 @@ void WindowClient::closeEvent(QCloseEvent *event)
 /////////////////////////////////////////////////////////////////////////////////////////////////////////////
 void WindowClient::on_pushButtonLogin_clicked()
 {
-    // Envoi d'une requete de login au serveur
-    // TO DO
+// Envoi d'une requete de login au serveur
+    if (strlen(getNom()) == 0 || strlen(getMotDePasse()) == 0)
+    {
+      dialogueErreur("Login","Encodez un nom et un mot de passe.");
+      return;
+    }
+
+    MESSAGE m;
+    memset(&m,0,sizeof(MESSAGE));
+    m.type = 1;
+    m.expediteur = getpid();
+    m.requete = LOGIN;
+    m.data1 = isNouveauClientChecked();
+    strcpy(m.data2,getNom());
+    strcpy(m.data3,getMotDePasse());
+
+    if (msgsnd(idQ,&m,sizeof(MESSAGE)-sizeof(long),0) == -1)
+      perror("(CLIENT) Erreur de msgsnd");
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -335,7 +370,9 @@ void WindowClient::on_pushButtonLogout_clicked()
     // TO DO
 
     // Envoi d'une requete de logout au serveur
-    // TO DO
+    envoieRequete(LOGOUT);
+    logged = false;
+    logoutOK();
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -417,6 +454,13 @@ void handlerSIGUSR1(int sig)
       switch(m.requete)
       {
         case LOGIN :
+                    if (m.data1 == 1)
+                    {
+                      logged = true;
+                      w->loginOK();
+                      w->dialogueMessage("Login",m.data4);
+                    }
+                    else w->dialogueErreur("Login",m.data4);
                     break;
 
         case CONSULT : // TO DO (étape 3)

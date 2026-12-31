@@ -15,6 +15,8 @@ public:
     WindowClient(QWidget *parent = nullptr);
     ~WindowClient();
 
+    void envoieRequete(int requete);
+
     // Fonctions utiles (ne pas modifier)
     void setNom(const char *Text);
     const char *getNom();
